@@ -1,0 +1,12 @@
+# Raw evidence store and large exports live outside git (object storage / release assets).
+data/raw/
+data/exports/*
+!data/exports/institutions.parquet
+data/exports/*.csv.gz
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+# keep the small one-row-per-institution profile in git for convenience
+!data/exports/institutions.parquet
