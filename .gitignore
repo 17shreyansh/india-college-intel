@@ -2,6 +2,7 @@
 data/raw/
 data/exports/*
 !data/exports/*.parquet
+!data/exports/claims_resolved/
 data/exports/*.csv.gz
 logs/
 __pycache__/

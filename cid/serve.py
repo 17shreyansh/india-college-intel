@@ -322,7 +322,17 @@ def build() -> dict:
             big = name in ("claims_resolved", "placements")
             (OUT / f"{name}.csv").unlink(missing_ok=True) if big else None
             df.to_csv(OUT / (f"{name}.csv.gz" if big else f"{name}.csv"), index=False)
-            df.astype("string").to_parquet(OUT / f"{name}.parquet", index=False)
+            if name == "claims_resolved":
+                # One file per source keeps every file far below GitHub's 100 MB limit.
+                (OUT / "claims_resolved.parquet").unlink(missing_ok=True)
+                part = OUT / "claims_resolved"
+                part.mkdir(exist_ok=True)
+                for old_f in part.glob("*.parquet"):
+                    old_f.unlink()
+                for src, g in df.groupby("source_code"):
+                    g.astype("string").to_parquet(part / f"source={src}.parquet", index=False, compression="zstd")
+            else:
+                df.astype("string").to_parquet(OUT / f"{name}.parquet", index=False, compression="zstd")
             sizes[name] = len(df)
         stats = report(c, prof, sizes)
     return {"institutions": len(prof), **sizes, **stats}

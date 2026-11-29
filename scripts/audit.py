@@ -28,6 +28,12 @@ def doc_text(key: str, mime: str | None) -> str:
         b = (RAW / key).read_bytes()
         if b[:4] == b"%PDF":
             t = " ".join(p.get_text() for p in pymupdf.open(stream=b, filetype="pdf"))
+        elif b[:2] == b"PK":   # xlsx: read cell values (the raw bytes are zip-compressed)
+            import io
+            import openpyxl
+            wb = openpyxl.load_workbook(io.BytesIO(b), read_only=True, data_only=True)
+            t = " ".join(str(v) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for v in row
+                         if v is not None)
         else:
             t = re.sub(r"<[^>]+>", " ", b.decode("utf-8", "ignore"))
         _text_cache[key] = re.sub(r"\s+", "", t)

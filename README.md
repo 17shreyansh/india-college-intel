@@ -5,23 +5,37 @@ A registry-first, claim-level evidence graph of Indian higher-education institut
 locator, verbatim evidence, extraction method, observed and last-verified dates, academic-year scope,
 qualifiers and confidence. The college "profile" is a computed view over claims.
 
-See `REPORT.md` for the numbers from the latest run. Headline (2026-11-29): **14,049 canonical institutions,
-1.48 M resolved facts** from 7,305 stored source documents:
+See `REPORT.md` for the numbers from the latest run. Headline (2026-11-29): **81,966 canonical institutions,
+2.01 M resolved facts** from 7,344 stored source documents:
 
-* NIRF 2016–2025: 11,920 rank rows; 6,945 institute data PDFs → placements, median salary, intake, students, PhD, finances (~900 institutions)
-* 1,529 AISHE-coded institutions (PM-Vidyalaxmi) · NMC MBBS seats for 838 colleges (2026–27)
-* **371,794 admission cutoffs**: JoSAA 2023–25 opening/closing ranks (128 IITs/NITs/IIITs/GFTIs) + Maharashtra CAP 2023–26
-* NBA: 13,073 accredited programmes (1,116 institutions with a currently valid accreditation)
-* Audit: 98.7–100% of sampled served claims re-verify against their stored source; 0 unique-key conflicts.
+* **National spine:** 70,091 institutions with an AISHE code (AISHE directory via a verified mirror: 1,338 universities,
+  52,083 colleges, 16,354 standalone, 236 R&D), state 99.5%, district 93.5%
+* NIRF 2016–2025: 11,920 rank rows; 6,945 institute data PDFs → placements, median salary, intake, students, PhD, finances
+* **Accreditation:** NAAC grade/CGPA for 8,049 HEIs; NBA for 13,073 programmes; UGC autonomous status for 1,837 colleges
+* **Intake:** AICTE approved intake 2025-26 for 13,071 institutes (58,405 programmes); NMC MBBS seats (838 colleges);
+  Maharashtra CET course-level seats
+* **371,794 admission cutoffs**: JoSAA 2023–25 (IITs/NITs/IIITs/GFTIs) + Maharashtra CAP 2023–26
+* Audit: 98–100% of sampled served claims re-verify against their stored source; AICTE intake agrees with the official
+  Maharashtra CET seat matrix within 20% for 89% of 193 colleges; 0 unique-key conflicts.
 
-**Data in this repo**: `data/exports/*.parquet` (all exports) and `data/dump/cid_postgres.dump` (full evidence graph:
-`createdb cid && pg_restore -d cid data/dump/cid_postgres.dump`). Raw source documents (~185 MB) are not in git;
-`scripts/rebuild.sh` re-derives everything from them, and the adapters re-download them.
+**Alternate routes** (official portals geo-blocked from outside India): AISHE directory and AICTE dashboard data come
+from public GitHub mirrors pinned to a commit; NAAC's accredited list from its re-publication on Mendeley Data. Each is
+a separate, labelled source ranked below official ones and verified at load (see `cid/adapters/*_mirror.py`, `naac.py`).
+Bot-protected sites (MCC, india-aicte.org) are not bypassed.
+
+**Data in this repo**: `data/exports/*.parquet`, `data/exports/claims_resolved/source=*.parquet` (every fact with
+provenance, one file per source) and `data/dump/cid_postgres.dump` (full evidence graph:
+`createdb cid && pg_restore -d cid data/dump/cid_postgres.dump`). Raw source documents are not in git;
+`scripts/rebuild.sh` re-derives everything.
 
 ## What is ingested
 
 | Tier | Source | Adapter | What it yields | Status |
 |---|---|---|---|---|
+| 3 | AISHE directory (verified public mirror) | `cid/adapters/aishe_mirror.py` | 70,011 AISHE codes with name, state, district | Ingested |
+| 2 | NAAC accredited list (14.08.2025, via Mendeley Data) | `cid/adapters/naac.py` | Grade, CGPA, cycle, declaration date (AISHE-keyed) | Ingested |
+| 3 | AICTE institutes + intake 2025-26 (public mirror) | `cid/adapters/aicte_mirror.py` | AICTE ID, type, women/minority, address, programme-wise approved intake | Ingested |
+| 1 | UGC approved autonomous colleges (30.06.2026) | `cid/adapters/ugc.py` | Autonomy status, validity, affiliating university | Ingested |
 | 1 | AISHE institution directory (OGL-India Excel) | `cid/adapters/aishe.py` | AISHE code, name, state, district, est. year, type, management, affiliating university | **Ready, needs input file.** `dashboard.aishe.gov.in` and the AIKosh API reset connections from outside India. Run from an Indian IP or pass the downloaded xlsx with `--file`. |
 | 1 | PM-Vidyalaxmi QHEI list (MoE, published by PSU banks) | `cid/adapters/pmvl.py` | ~1,500 official AISHE codes + name/state/management/category: the AISHE crosswalk | Ingested |
 | 2 | NIRF rankings 2016–2025, every category | `cid/adapters/nirf.py` | Rank, rank band, score, parameter scores (TLR/RPC/GO/OI/PR), participation, city/state | Ingested |
