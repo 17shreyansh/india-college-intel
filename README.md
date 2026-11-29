@@ -5,15 +5,18 @@ A registry-first, claim-level evidence graph of Indian higher-education institut
 locator, verbatim evidence, extraction method, observed and last-verified dates, academic-year scope,
 qualifiers and confidence. The college "profile" is a computed view over claims.
 
-See `REPORT.md` for the numbers from the latest run. Headline (2026-11-29): **12,935 canonical institutions,
-1.19 M resolved facts** from 7,270 stored source documents. That breaks down as NIRF 2016–2025 (11,920 rank rows; 5,448+1,497 data PDFs →
-placements, median salary, intake, students, PhD, finances for ~900 institutions), 1,529 AISHE-coded institutions,
-NMC MBBS seats for 838 colleges (2026–27), and 103,093 Maharashtra CAP 2026 cutoffs with course-level intake for 380 colleges.
-Audit: 98.7–100% of sampled served claims re-verify against their stored source; 0 unique-key conflicts.
+See `REPORT.md` for the numbers from the latest run. Headline (2026-11-29): **14,049 canonical institutions,
+1.48 M resolved facts** from 7,305 stored source documents:
 
-**Deliverables** (`dist/`): `cid_postgres.dump` (full evidence graph: `pg_restore -d cid dist/cid_postgres.dump`),
-`india_college_exports.tar.gz` (CSV/Parquet exports), `india_college_intel_code.tar.gz` (this code).
-Rebuild everything from the raw store with `scripts/rebuild.sh` (no re-crawl).
+* NIRF 2016–2025: 11,920 rank rows; 6,945 institute data PDFs → placements, median salary, intake, students, PhD, finances (~900 institutions)
+* 1,529 AISHE-coded institutions (PM-Vidyalaxmi) · NMC MBBS seats for 838 colleges (2026–27)
+* **371,794 admission cutoffs**: JoSAA 2023–25 opening/closing ranks (128 IITs/NITs/IIITs/GFTIs) + Maharashtra CAP 2023–26
+* NBA: 13,073 accredited programmes (1,116 institutions with a currently valid accreditation)
+* Audit: 98.7–100% of sampled served claims re-verify against their stored source; 0 unique-key conflicts.
+
+**Data in this repo**: `data/exports/*.parquet` (all exports) and `data/dump/cid_postgres.dump` (full evidence graph:
+`createdb cid && pg_restore -d cid data/dump/cid_postgres.dump`). Raw source documents (~185 MB) are not in git;
+`scripts/rebuild.sh` re-derives everything from them, and the adapters re-download them.
 
 ## What is ingested
 
@@ -23,10 +26,12 @@ Rebuild everything from the raw store with `scripts/rebuild.sh` (no re-crawl).
 | 1 | PM-Vidyalaxmi QHEI list (MoE, published by PSU banks) | `cid/adapters/pmvl.py` | ~1,500 official AISHE codes + name/state/management/category: the AISHE crosswalk | Ingested |
 | 2 | NIRF rankings 2016–2025, every category | `cid/adapters/nirf.py` | Rank, rank band, score, parameter scores (TLR/RPC/GO/OI/PR), participation, city/state | Ingested |
 | 2 | NIRF institute data submissions (PDF) | `cid/adapters/nirf_pdf.py` | Sanctioned intake, student strength, placements, **median salary**, higher studies, PhD, capex/opex, research and consultancy funding, faculty, accessibility facilities | Ingested (self-reported, labelled) |
+| 2 | NBA accredited programmes (all disciplines) | `cid/adapters/nba.py` | Programme, level, status, validity window, expiry flag | Ingested |
+| 3 | JoSAA opening/closing ranks 2023–25 (final rounds) | `cid/adapters/josaa.py` | Institute × programme × quota × category × gender → opening/closing rank (preparatory flagged) | Ingested |
 | 2 | NMC UG (MBBS) seat matrix 2026–27, three revisions | `cid/adapters/nmc.py` | NMC college code, management, MBBS seats; changes between revisions logged | Ingested |
 | 3 | Maharashtra State CET Cell: engineering CAP 2026–27 | `cid/adapters/mhtcet.py` | Closing rank + percentile per institute × course × round (I–IV) × quota list (MH/AI) × seat level × category; course-level sanctioned intake with MS/minority/AI/institute/EWS/TFWS seat splits | Ingested |
 
-Not reachable from the build container (connection reset): AICTE, JoSAA/CSAB, NAAC, NBA, PCI, NCTE, DCI,
+Not reachable from the build container (connection reset): AISHE dashboard, AICTE, CSAB, NAAC, PCI, NCTE, DCI,
 KEA, WBJEE, data.gov.in. Those adapters are the next to write and should be run from an Indian network.
 MCC (mcc.nic.in) refuses identifying bot User-Agents with 403. Per the guide we do not spoof a browser to
 get around bot protection, so MCC needs permission or an Indian-network run with an agreed UA.
@@ -56,7 +61,7 @@ Merit lists (MHT-CET etc.) contain candidate names and are deliberately **not** 
 ## Run
 
 ```bash
-service postgresql start            # Postgres 16; DSN via CID_DSN (default dbname=cid)
+service postgresql start            # Postgres 16 (does not auto-start after a container restart); DSN via CID_DSN
 pip install psycopg[binary] pymupdf rapidfuzz lxml requests pandas pyarrow duckdb openpyxl pytest
 python run.py pmvl                  # AISHE-coded spine (crosswalk)
 python run.py nirf                  # all years, all categories
@@ -79,8 +84,9 @@ python -m pytest -q tests/
 | `nirf_rankings` | Long form: institution × year × category → rank / band / score |
 | `placements` | Graduating, placed, median salary and higher studies by programme level and year (self-reported) |
 | `mbbs_seats` | NMC 2026–27 seats per college with NMC code and as-of date |
-| `cutoffs` | Closing rank and percentile per institute × course × round × quota × seat level × category (MHT-CET 2026) |
+| `cutoffs` | JoSAA (opening + closing rank, quota, gender) and MHT-CET (closing rank + percentile, seat level) cutoffs, 2023–26 |
 | `course_intake` | Course-level sanctioned intake and seat splits (MHT-CET seat matrix) plus NIRF programme-level intake |
+| `accreditations` | NBA programme accreditations with validity window and expiry flag |
 | `identifiers` | Crosswalk: AISHE / NIRF ID / NMC code ↔ institution, with match method and score |
 | `match_review_queue` | Uncertain matches for a human to approve or reject |
 | `change_events` | Values that changed between observations (e.g. seat-matrix revisions) |

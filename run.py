@@ -76,6 +76,9 @@ def main(argv=None):
     if a.cmd in ("relink", "all"):
         from cid.merge import relink
         print("Relink:", relink())
+    if a.cmd in ("derive", "relink", "all"):
+        from cid.derive import infer_state
+        print("Derive state:", infer_state())
     if a.cmd in ("resolve", "all"):
         from cid.serve import build
         print(build())

@@ -19,6 +19,7 @@ SOURCES = {
     "nirf": ("NIRF India Rankings (MoE)", 2, "Public government data", "https://www.nirfindia.org/"),
     "nirf_data": ("NIRF institute data submissions (self-reported)", 2, "Public government data", "https://www.nirfindia.org/"),
     "nmc_seat_matrix": ("NMC UG (MBBS) seat matrix", 2, "Public government data", "https://www.nmc.org.in/"),
+    "derived": ("Derived by this pipeline (labelled; never shown as source data)", 4, "n/a", ""),
     "nba": ("NBA accredited programmes", 2, "Public government data", "https://www.nbaind.org/"),
     "josaa": ("JoSAA opening/closing ranks (IITs, NITs, IIITs, GFTIs)", 3, "Public government data", "https://josaa.nic.in/"),
     "mhtcet": ("State CET Cell Maharashtra: engineering CAP cutoffs", 3, "Public government data", "https://cetcell.mahacet.org/"),
@@ -28,7 +29,7 @@ SOURCES = {
 TIER_WEIGHT = {1: 1.0, 2: 0.95, 3: 0.9, 4: 0.75, 5: 0.3}
 METHOD_WEIGHT = {
     "bulk_xlsx_v1": 1.0, "html_table_v1": 0.99, "pdf_table_v1": 0.95,
-    "pdf_text_v1": 0.9, "pdf_layout_v1": 0.95, "llm_v1": 0.7,
+    "pdf_text_v1": 0.9, "pdf_layout_v1": 0.95, "city_lookup_v1": 0.85, "llm_v1": 0.7,
 }
 
 
@@ -73,7 +74,7 @@ def init_schema():
             ("finance.", ["nirf_data"], 400),
             ("pmvl.", ["pmvl"], 400),
             ("identity.", ["aishe_dir", "pmvl", "nmc_seat_matrix", "mhtcet", "josaa", "nirf"], 730),
-            ("location.", ["aishe_dir", "pmvl", "nmc_seat_matrix", "mhtcet", "nirf"], 730),
+            ("location.", ["aishe_dir", "pmvl", "nmc_seat_matrix", "mhtcet", "nirf", "derived"], 730),
             ("cutoff.", ["josaa", "mhtcet"], 400),
             ("accreditation.", ["nba"], 1100),
             ("facility.", ["nirf_data"], 730),

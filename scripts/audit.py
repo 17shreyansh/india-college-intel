@@ -87,9 +87,9 @@ def main():
                        f"{ex / len(pairs):.0%} | {w20 / len(pairs):.0%} | seat increases since NIRF's data year explain most gaps |")
         # 3. unique-key integrity
         dup = c.execute("""SELECT count(*) FROM (SELECT institution_id, scheme FROM institution_identifier
-                           WHERE scheme IN ('aishe','nmc_college','nirf_inst','mhtcet_inst') GROUP BY 1,2 HAVING count(*)>1) x""").fetchone()[0]
+                           WHERE scheme IN ('aishe','nmc_college','nirf_inst','mhtcet_inst','josaa_inst') GROUP BY 1,2 HAVING count(*)>1) x""").fetchone()[0]
         out += ["", f"**Entity integrity:** institutions holding two different values of a unique key "
-                    f"(AISHE / NMC / NIRF institution / MHT-CET code): **{dup}** (must be 0).", ""]
+                    f"(AISHE / NMC / NIRF institution / MHT-CET / JoSAA code): **{dup}** (must be 0).", ""]
     rep = db.ROOT / "REPORT.md"
     txt = rep.read_text()
     txt = txt.split("\n## Quality audit")[0].rstrip() + "\n" + "\n".join(out) + "\n"

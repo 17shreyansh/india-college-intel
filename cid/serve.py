@@ -118,7 +118,7 @@ def build() -> dict:
                       ("identity.type", "type"), ("identity.affiliating_university", "affiliating_university"),
                       ("identity.established_year", "established_year"), ("contact.website", "website"),
                       ("pmvl.qhei_category", "pmvl_qhei_category"), ("identity.nmc_code", "nmc_code"),
-                      ("identity.mhtcet_code", "mhtcet_code")]:
+                      ("identity.mhtcet_code", "mhtcet_code"), ("identity.josaa_code", "josaa_code")]:
         p = pick(attr)
         prof[col] = p["value"].reindex(prof.index).combine_first(prof[col]) if col in prof else p["value"]
     prof["name"] = prof["name"].fillna(prof["canonical_name"])
@@ -185,6 +185,14 @@ def build() -> dict:
     co = rc[(rc.attribute == "cutoff.closing_rank")]
     prof["n_cutoffs"] = co.groupby("entity_id").size()
 
+    # NBA: programmes with a currently valid accreditation (expired ones are history, not current status)
+    nba = rc[rc.attribute == "accreditation.nba"]
+    valid = nba[nba["value_json"].map(lambda v: isinstance(v, dict) and not v.get("expired"))]
+    prof["nba_accredited_programmes"] = valid.groupby("entity_id").size()
+    prof["nba_programmes_ever"] = nba.groupby("entity_id").size()
+    js = rc[(rc.attribute == "cutoff.closing_rank") & (rc.source_code == "josaa")]
+    prof["josaa_cutoffs"] = js.groupby("entity_id").size()
+
     srcs = rc.groupby("entity_id").source_code.apply(lambda s: ";".join(sorted(set(s))))
     prof["sources"] = srcs
     prof["n_resolved_facts"] = rc.groupby("entity_id").size()
@@ -192,7 +200,7 @@ def build() -> dict:
     prof["any_stale"] = rc.groupby("entity_id").is_stale.any()
 
     cols = ["name", "aishe_code", "kind", "type", "management", "state", "district", "city", "established_year",
-            "affiliating_university", "website", "nmc_code", "mhtcet_code", "nirf_ids", "pmvl_qhei_category",
+            "affiliating_university", "website", "nmc_code", "mhtcet_code", "josaa_code", "nirf_ids", "pmvl_qhei_category",
             "nirf_overall_rank", "nirf_overall_year", "nirf_university_rank", "nirf_university_year",
             "nirf_college_rank", "nirf_college_year", "nirf_engineering_rank", "nirf_engineering_year",
             "nirf_management_rank", "nirf_management_year", "nirf_medical_rank", "nirf_medical_year",
@@ -202,7 +210,8 @@ def build() -> dict:
             "nirf_years_participated", "nirf_categories", "mbbs_seats", "mbbs_seats_ay",
             "median_salary_inr", "median_salary_level", "median_salary_grad_year", "graduating", "placed",
             "placement_rate", "students_total", "faculty_count", "phd_enrolled",
-            "fe_courses_mh", "fe_sanctioned_intake_mh", "n_cutoffs",
+            "fe_courses_mh", "fe_sanctioned_intake_mh", "n_cutoffs", "josaa_cutoffs",
+            "nba_accredited_programmes", "nba_programmes_ever",
             "sources", "n_resolved_facts", "last_verified_at", "any_stale"]
     prof = prof.reindex(columns=cols)
     prof.index.name = "institution_id"
@@ -244,21 +253,30 @@ def build() -> dict:
                        r.locator->>'url' AS source_url, r.evidence_text
                 FROM resolved_claim r JOIN institution i ON i.id=r.entity_id
                 WHERE r.attribute='intake.mbbs_seats' ORDER BY 3,2""",
-            "cutoffs": """SELECT r.entity_id AS institution_id, i.canonical_name,
+            "cutoffs": """SELECT r.entity_id AS institution_id, i.canonical_name, r.source_code,
                        (SELECT s.value_json->>'v' FROM resolved_claim s WHERE s.entity_id=r.entity_id AND s.attribute='identity.mhtcet_code' LIMIT 1) AS mhtcet_code,
                        r.academic_year, r.qualifiers->>'authority' AS authority, r.qualifiers->>'quota_list' AS quota_list,
                        r.qualifiers->>'round' AS round, r.qualifiers->>'course_code' AS course_code, r.qualifiers->>'course' AS course,
                        r.qualifiers->>'seat_level' AS seat_level, r.qualifiers->>'category' AS category, r.qualifiers->>'stage' AS stage,
+                       r.qualifiers->>'quota' AS josaa_quota, r.qualifiers->>'gender' AS gender, r.qualifiers->>'exam' AS exam,
+                       (r.value_json->>'opening_rank')::int AS opening_rank, (r.value_json->>'preparatory')::bool AS preparatory,
                        (r.value_json->>'rank')::int AS closing_rank, (r.value_json->>'percentile')::float AS closing_percentile,
                        r.locator->>'url' AS source_url, r.locator->>'page' AS page
                 FROM resolved_claim r JOIN institution i ON i.id=r.entity_id
-                WHERE r.attribute='cutoff.closing_rank' ORDER BY 3, 8, 6, 7, 10, 11""",
+                WHERE r.attribute='cutoff.closing_rank' ORDER BY r.source_code, i.canonical_name, r.academic_year, r.qualifiers->>'round', r.qualifiers->>'course'""",
             "course_intake": """SELECT r.entity_id AS institution_id, i.canonical_name, r.academic_year, r.source_code,
                        r.qualifiers->>'course_code' AS course_code, r.qualifiers->>'course' AS course,
                        r.qualifiers->>'program_level' AS program_level, r.attribute, (r.value_json->>'v')::int AS seats,
                        r.locator->>'url' AS source_url, r.locator->>'page' AS page
                 FROM resolved_claim r JOIN institution i ON i.id=r.entity_id
                 WHERE r.attribute LIKE 'intake.%%' AND r.attribute <> 'intake.mbbs_seats' ORDER BY 2, 5, 3, 8""",
+            "accreditations": """SELECT r.entity_id AS institution_id, i.canonical_name, i.state,
+                       r.qualifiers->>'discipline' AS discipline, r.qualifiers->>'program' AS program, r.qualifiers->>'level' AS level,
+                       r.value_json->>'status' AS status, (r.value_json->>'valid_from_year')::int AS valid_from_year,
+                       (r.value_json->>'valid_to_year')::int AS valid_to_year, (r.value_json->>'expired')::bool AS expired,
+                       r.value_json->>'period' AS period_text, r.locator->>'url' AS source_url
+                FROM resolved_claim r JOIN institution i ON i.id=r.entity_id
+                WHERE r.attribute='accreditation.nba' ORDER BY 2,4,5""",
             "identifiers": """SELECT x.institution_id, i.canonical_name, i.state, x.scheme, x.value, x.match_method, x.match_score
                 FROM institution_identifier x JOIN institution i ON i.id=x.institution_id ORDER BY 1,4""",
             "match_review_queue": """SELECT id, scheme, value, raw_name, raw_state, candidate_id, candidate_name, score, status
@@ -305,7 +323,9 @@ def report(c, prof: pd.DataFrame, sizes: dict) -> dict:
                   ("median_salary_inr", "Median salary (NIRF, self-reported)"),
                   ("students_total", "Student strength (NIRF)"), ("faculty_count", "Faculty count (NIRF)"),
                   ("pmvl_qhei_category", "PM-Vidyalaxmi QHEI category"), ("district", "District"),
-                  ("mhtcet_code", "Maharashtra CET institute code"), ("n_cutoffs", "Any admission cutoff (MHT-CET 2026)"),
+                  ("mhtcet_code", "Maharashtra CET institute code"), ("n_cutoffs", "Any admission cutoff (JoSAA / MHT-CET)"),
+                  ("josaa_cutoffs", "JoSAA opening/closing ranks (2023-25)"),
+                  ("nba_accredited_programmes", "NBA: currently accredited programme(s)"),
                   ("fe_sanctioned_intake_mh", "Course-level intake (MHT-CET 2026)"),
                   ("established_year", "Establishment year")]
     lines = [f"# India College Data Intelligence: run report", "",
