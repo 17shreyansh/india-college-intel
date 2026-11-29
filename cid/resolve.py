@@ -18,7 +18,7 @@ from rapidfuzz import fuzz
 from .normalize import clean_ws, norm_name, norm_state
 
 # Hard-key schemes where one institution has exactly one value: a different value vetoes a merge.
-UNIQUE_SCHEMES = {"aishe", "nmc_college", "nirf_inst", "nirf_inst17", "nirf_inst16", "mhtcet_inst"}
+UNIQUE_SCHEMES = {"aishe", "nmc_college", "nirf_inst", "nirf_inst17", "nirf_inst16", "mhtcet_inst", "josaa_inst"}
 AUTO = 90.0     # order-sensitive ratio on city-stripped names, AND identical distinctive cores
 REVIEW = 75.0
 # Words that say *what kind* of institution it is, not *which* one. Deliberately excludes
@@ -150,7 +150,9 @@ class Resolver:
             city_confirmed = bool(other) and other <= named
         st = getattr(self, "_state", None)
         amb = getattr(self, "ambiguous", set())
-        ambiguous = any((st, n) in amb for n in (a, b, sa, sb))
+        # Without a state (JoSAA, NBA) every name is a potential same-name family across India
+        # ('Indian Institute of Information Technology' + city): a matching city is then mandatory.
+        ambiguous = st is None or any((st, n) in amb for n in (a, b, sa, sb))
         strong_a = [t for t in ca if t not in WEAK]
         strong_b = [t for t in cb if t not in WEAK]
 

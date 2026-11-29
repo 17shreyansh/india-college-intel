@@ -8,11 +8,13 @@ from cid.normalize import norm_name, norm_state, parse_inr
 from cid.resolve import AUTO, REVIEW, Resolver
 
 R = Resolver.__new__(Resolver)   # scoring needs no DB
-R.ambiguous, R._state = set(), None
+ST = "Test State"   # these cases model matching WITHIN one state (resolver blocks by state)
+R.ambiguous, R._state = set(), ST
 
 
 def band(a, b, ca=None, cb=None, ambiguous=False):
-    R.ambiguous = {(None, norm_name(a)), (None, norm_name(b))} if ambiguous else set()
+    R._state = ST
+    R.ambiguous = {(ST, norm_name(a)), (ST, norm_name(b))} if ambiguous else set()
     s = R.score(norm_name(a), norm_name(b), ca, cb)
     return "auto" if s >= AUTO else "review" if s >= REVIEW else "new"
 
@@ -122,7 +124,7 @@ from cid.resolve import name_variants  # noqa: E402
 
 
 def best_band(raw, cand, ca=None, cb=None):
-    R.ambiguous = set()
+    R.ambiguous, R._state = set(), ST
     s = max(R.score(f, norm_name(cand), ca, cb) for f in name_variants(raw))
     return "auto" if s >= AUTO else "review" if s >= REVIEW else "new"
 
@@ -135,3 +137,17 @@ def test_variants_link_locality_and_trust_prefixes():
     # generic tail after a trust prefix must not merge across cities
     assert best_band("Shri Shivaji Education Society's College of Engineering and Technology, Akola",
                      "College of Engineering and Technology", "Akola", "Dhamangaon") != "auto"
+
+
+def test_stateless_matching_needs_city():
+    # JoSAA/NBA records carry no state: 'IIIT <city>' names must never collapse across cities.
+    R._state = None
+    try:
+        s = R.score(norm_name("Indian Institute of Information Technology (IIIT) Nagpur"),
+                    norm_name("Indian Institute of Information Technology Lucknow"), "Nagpur", "Lucknow")
+        assert s < AUTO
+        s = R.score(norm_name("Indian Institute of Information Technology Lucknow"),
+                    norm_name("Indian Institute of Information Technology, Lucknow"), "Lucknow", None)
+        assert s >= AUTO          # city written in the other name confirms it
+    finally:
+        R._state = ST
