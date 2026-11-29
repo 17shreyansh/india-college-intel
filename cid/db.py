@@ -170,8 +170,9 @@ def bulk_add_claims(conn, rows: list[dict], source_code: str, method: str) -> di
         WITH ins AS (
           INSERT INTO claim(entity_type, entity_id, attribute, value_json, raw_value, academic_year, qualifiers,
                             document_id, locator, evidence_text, method, source_id, source_tier, confidence)
-          SELECT 'institution', entity_id, attribute, value_json, raw_value, academic_year, qualifiers, document_id,
-                 locator, evidence_text, %s, %s, %s, %s FROM _bulk_claim
+          SELECT DISTINCT ON (entity_id, attribute, coalesce(academic_year,''), qualifiers, md5(value_json::text))
+                 'institution', entity_id, attribute, value_json, raw_value, academic_year, qualifiers, document_id,
+                 locator, evidence_text, %s, %s, %s, %s FROM _bulk_claim   -- sources repeat rows verbatim
           ON CONFLICT (entity_type, entity_id, attribute, coalesce(academic_year,''), qualifiers, source_id, md5(value_json::text))
           DO UPDATE SET last_verified_at = now(), document_id = EXCLUDED.document_id, locator = EXCLUDED.locator
           RETURNING id, (xmax = 0) AS inserted, entity_id, attribute, academic_year, qualifiers, value_json)
