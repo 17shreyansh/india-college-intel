@@ -10,6 +10,8 @@
   python run.py josaa [--years 2025 2024 2023]   # IIT/NIT/IIIT opening-closing ranks (final round)
   python run.py nba                  # NBA accredited programmes
   python run.py mhtcet                # Maharashtra engineering CAP cutoffs 2026-27
+  python run.py naac               # NAAC grades (official list via Mendeley Data)
+  python run.py aicte-mirror       # AICTE institutes + approved intake 2025-26 (mirror)
   python run.py ugc                 # UGC autonomous colleges (official list)
   python run.py aishe-mirror        # full AISHE directory via verified public mirror (~70k)
   python run.py aishe --file <All Colleges AISHE Dashboard.xlsx> [--kind college|university|standalone]
@@ -78,6 +80,12 @@ def main(argv=None):
     if a.cmd in ("ugc", "all"):
         from cid.adapters.ugc import run as ugc_run
         print("UGC:", ugc_run())
+    if a.cmd in ("naac", "all"):
+        from cid.adapters.naac import run as naac_run
+        print("NAAC:", naac_run())
+    if a.cmd in ("aicte-mirror", "all"):
+        from cid.adapters.aicte_mirror import run as aicte_run
+        print("AICTE mirror:", aicte_run())
     if a.cmd == "aishe":
         from cid.adapters.aishe import run as aishe_run
         print("AISHE:", aishe_run(a.file, a.kind))

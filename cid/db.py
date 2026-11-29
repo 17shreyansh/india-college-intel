@@ -22,6 +22,10 @@ SOURCES = {
     "ugc": ("UGC (University Grants Commission) official lists", 1, "Public government data", "https://www.ugc.gov.in/"),
     "aishe_mirror": ("AISHE institution directory (verified public mirror; official site geo-blocked)", 3,
                      "OGL-India data; mirror MIT", "https://github.com/BrahmjotSingh0/aishe-institutions-list"),
+    "naac_mirror": ("NAAC list of accredited HEIs (official spreadsheet re-published on Mendeley Data)", 2,
+                    "Public government data", "https://data.mendeley.com/datasets/fnxv9w77hf/1"),
+    "aicte_mirror": ("AICTE approved institutes & intake 2025-26 (public mirror of AICTE dashboard)", 3,
+                     "Public government data; mirror licence per repo", "https://github.com/anburocky3/indian-colleges-data"),
     "derived": ("Derived by this pipeline (labelled; never shown as source data)", 4, "n/a", ""),
     "nba": ("NBA accredited programmes", 2, "Public government data", "https://www.nbaind.org/"),
     "josaa": ("JoSAA opening/closing ranks (IITs, NITs, IIITs, GFTIs)", 3, "Public government data", "https://josaa.nic.in/"),
@@ -71,7 +75,7 @@ def init_schema():
         policies = [
             ("nirf.", ["nirf"], 400),
             ("placement.", ["nirf_data"], 400),
-            ("intake.", ["nmc_seat_matrix", "mhtcet", "nirf_data"], 400),
+            ("intake.", ["nmc_seat_matrix", "mhtcet", "aicte_mirror", "nirf_data"], 400),
             ("students.", ["nirf_data"], 400),
             ("phd.", ["nirf_data"], 400),
             ("finance.", ["nirf_data"], 400),
@@ -79,7 +83,7 @@ def init_schema():
             ("identity.", ["aishe_dir", "pmvl", "ugc", "aishe_mirror", "nmc_seat_matrix", "mhtcet", "josaa", "nirf"], 730),
             ("location.", ["aishe_dir", "pmvl", "aishe_mirror", "ugc", "nmc_seat_matrix", "mhtcet", "nirf", "derived"], 730),
             ("cutoff.", ["josaa", "mhtcet"], 400),
-            ("accreditation.", ["nba"], 1100),
+            ("accreditation.", ["nba", "naac_mirror"], 1100),
             ("facility.", ["nirf_data"], 730),
         ]
         for p, order, age in policies:

@@ -18,7 +18,7 @@ from rapidfuzz import fuzz
 from .normalize import clean_ws, norm_name, norm_state
 
 # Hard-key schemes where one institution has exactly one value: a different value vetoes a merge.
-UNIQUE_SCHEMES = {"aishe", "nmc_college", "nirf_inst", "nirf_inst17", "nirf_inst16", "mhtcet_inst", "josaa_inst"}
+UNIQUE_SCHEMES = {"aishe", "nmc_college", "nirf_inst", "nirf_inst17", "nirf_inst16", "mhtcet_inst", "josaa_inst", "aicte_id", "naac_track"}
 AUTO = 90.0     # order-sensitive ratio on city-stripped names, AND identical distinctive cores
 REVIEW = 75.0
 # Words that say *what kind* of institution it is, not *which* one. Deliberately excludes
