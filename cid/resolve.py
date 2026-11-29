@@ -193,8 +193,24 @@ class Resolver:
              variants: list[str] | None = None):
         self._state = state
         forms0 = variants or [nn]
-        if state:
+        if state and len(self.by_state.get(state, [])) <= 600:
             cands = self.by_state.get(state, [])
+        elif state:
+            # Large state (thousands of colleges): only names sharing a distinctive token, plus
+            # generic-only names (which need an exact name + city anyway) via their exact form.
+            idx = self._token_index()
+            keys_ = {t for f in forms0 for t in _tokens(f) if t not in GENERIC and t not in WEAK and len(t) > 2}
+            seen, cands = set(), []
+            for t in keys_:
+                for x in idx.get((state, t), ()):
+                    if (x[0], x[1]) not in seen:
+                        seen.add((x[0], x[1]))
+                        cands.append(x)
+            for f in forms0:
+                for x in self._exact.get((state, f), ()):
+                    if (x[0], x[1]) not in seen:
+                        seen.add((x[0], x[1]))
+                        cands.append(x)
         else:
             # No state (JoSAA, NBA): block on shared distinctive tokens via an inverted index.
             idx = self._token_index()
@@ -221,23 +237,27 @@ class Resolver:
         return None
 
     def _token_index(self):
+        """Inverted index: token -> entries (state-less lookups) and (state, token) -> entries."""
         if getattr(self, "_tix", None) is None:
             self._tix = defaultdict(list)
-            for v in self.by_state.values():
+            self._exact = defaultdict(list)
+            for st, v in self.by_state.items():
                 for entry in v:
-                    self._index_entry(entry)
+                    self._index_entry(st, entry)
         return self._tix
 
-    def _index_entry(self, entry):
+    def _index_entry(self, st, entry):
+        self._exact[(st, entry[1])].append(entry)
         for t in set(_tokens(entry[1])):
             if t not in GENERIC and t not in WEAK and len(t) > 2:
                 self._tix[t].append(entry)
+                self._tix[(st, t)].append(entry)
 
     def _add(self, st, entry):
-        """Register a name under its state (and in the token index once that exists)."""
+        """Register a name under its state (and in the token indexes once they exist)."""
         self.by_state[st].append(entry)
         if getattr(self, "_tix", None) is not None:
-            self._index_entry(entry)
+            self._index_entry(st, entry)
 
     def _key_conflict(self, iid: int, keys: dict) -> bool:
         """True if the entity already holds a DIFFERENT value for any unique hard-key scheme we carry."""

@@ -10,6 +10,8 @@
   python run.py josaa [--years 2025 2024 2023]   # IIT/NIT/IIIT opening-closing ranks (final round)
   python run.py nba                  # NBA accredited programmes
   python run.py mhtcet                # Maharashtra engineering CAP cutoffs 2026-27
+  python run.py ugc                 # UGC autonomous colleges (official list)
+  python run.py aishe-mirror        # full AISHE directory via verified public mirror (~70k)
   python run.py aishe --file <All Colleges AISHE Dashboard.xlsx> [--kind college|university|standalone]
   python run.py relink      # re-score review queue with current rules, merge what passes
   python run.py resolve      # build resolved profile view + exports + coverage report
@@ -70,6 +72,12 @@ def main(argv=None):
     if a.cmd in ("nba", "all"):
         from cid.adapters.nba import run as nba_run
         print("NBA:", nba_run())
+    if a.cmd in ("aishe-mirror", "all"):
+        from cid.adapters.aishe_mirror import run as mirror_run
+        print("AISHE mirror:", mirror_run())
+    if a.cmd in ("ugc", "all"):
+        from cid.adapters.ugc import run as ugc_run
+        print("UGC:", ugc_run())
     if a.cmd == "aishe":
         from cid.adapters.aishe import run as aishe_run
         print("AISHE:", aishe_run(a.file, a.kind))
