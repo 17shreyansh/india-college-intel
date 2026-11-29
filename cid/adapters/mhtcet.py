@@ -31,6 +31,11 @@ BASE26 = "https://cappublicdocs2026.blob.core.windows.net/documents/"
 DOCS = [  # (url, academic_year, round, quota_list) oldest round first, so later rounds supersede nothing
     *[(BASE26 + f"2026ENGG_CAP{r}_{q}_CutOff{'_V1' if (r, q) == (1, 'MH') else ''}.pdf", "2026-27", ["I", "II", "III", "IV"][r - 1], q)
       for r in (1, 2, 3, 4) for q in ("MH", "AI")],
+    # Archive years (same layouts), hosted on the CET Cell's FE portal.
+    *[(f"https://fe2026.mahacet.org/{y}/{y}ENGG_CAP{r}{'_AI' if q == 'AI' else ''}_CutOff.pdf",
+       f"{y}-{str(y + 1)[2:]}", ["I", "II", "III", "IV"][r - 1], q)
+      for y, rounds in ((2025, (1, 2, 3, 4)), (2024, (1, 2, 3)), (2023, (1, 2, 3)))
+      for r in rounds for q in ("MH", "AI")],
 ]
 INST = re.compile(r"^(\d{4,5})\s*-\s*(.+)$")
 COURSE = re.compile(r"^(\d{9,10}[A-Z]?)\s*-\s*(.+)$")

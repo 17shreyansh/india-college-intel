@@ -7,6 +7,8 @@
   python run.py nirf-pdf [--years 2025] [--limit N]
   python run.py pmvl
   python run.py nmc
+  python run.py josaa [--years 2025 2024 2023]   # IIT/NIT/IIIT opening-closing ranks (final round)
+  python run.py nba                  # NBA accredited programmes
   python run.py mhtcet                # Maharashtra engineering CAP cutoffs 2026-27
   python run.py aishe --file <All Colleges AISHE Dashboard.xlsx> [--kind college|university|standalone]
   python run.py relink      # re-score review queue with current rules, merge what passes
@@ -62,6 +64,12 @@ def main(argv=None):
     if a.cmd in ("mhtcet", "all"):
         from cid.adapters.mhtcet import run as cet_run
         print("MHT-CET:", cet_run(limit_docs=a.limit))
+    if a.cmd in ("josaa", "all"):
+        from cid.adapters.josaa import run as josaa_run
+        print("JoSAA:", josaa_run(years=[str(y) for y in a.years] if a.years else ("2025", "2024", "2023")))
+    if a.cmd in ("nba", "all"):
+        from cid.adapters.nba import run as nba_run
+        print("NBA:", nba_run())
     if a.cmd == "aishe":
         from cid.adapters.aishe import run as aishe_run
         print("AISHE:", aishe_run(a.file, a.kind))

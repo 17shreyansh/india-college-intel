@@ -116,7 +116,7 @@ class Resolver:
         self.by_state: dict[str | None, list[tuple[int, str, str | None]]] = defaultdict(list)
         self.city: dict[int, str | None] = {}      # current city per entity (learned cities update this)
         for iid, nn, st, city in conn.execute("SELECT id, norm_name, state, city FROM institution"):
-            self.by_state[st].append((iid, nn, None))
+            self._add(st, (iid, nn, None))
             self.city[iid] = city or None
         for iid, na, st, city in conn.execute(
                 """SELECT a.institution_id, a.norm_alias, i.state, i.city FROM institution_alias a
@@ -190,7 +190,19 @@ class Resolver:
     def best(self, nn: str, state: str | None, city: str | None, keys: dict | None = None,
              variants: list[str] | None = None):
         self._state = state
-        cands = self.by_state.get(state, []) if state else [x for v in self.by_state.values() for x in v]
+        forms0 = variants or [nn]
+        if state:
+            cands = self.by_state.get(state, [])
+        else:
+            # No state (JoSAA, NBA): block on shared distinctive tokens via an inverted index.
+            idx = self._token_index()
+            keys_ = {t for f in forms0 for t in _tokens(f) if t not in GENERIC and t not in WEAK and len(t) > 2}
+            seen, cands = set(), []
+            for t in keys_:
+                for x in idx.get(t, ()):
+                    if x not in seen:
+                        seen.add(x)
+                        cands.append(x)
         per_id: dict[int, tuple[float, str]] = {}
         forms = variants or [nn]
         for iid, cn, _ in cands:
@@ -205,6 +217,25 @@ class Resolver:
                 continue
             return (iid, s, cn)
         return None
+
+    def _token_index(self):
+        if getattr(self, "_tix", None) is None:
+            self._tix = defaultdict(list)
+            for v in self.by_state.values():
+                for entry in v:
+                    self._index_entry(entry)
+        return self._tix
+
+    def _index_entry(self, entry):
+        for t in set(_tokens(entry[1])):
+            if t not in GENERIC and t not in WEAK and len(t) > 2:
+                self._tix[t].append(entry)
+
+    def _add(self, st, entry):
+        """Register a name under its state (and in the token index once that exists)."""
+        self.by_state[st].append(entry)
+        if getattr(self, "_tix", None) is not None:
+            self._index_entry(entry)
 
     def _key_conflict(self, iid: int, keys: dict) -> bool:
         """True if the entity already holds a DIFFERENT value for any unique hard-key scheme we carry."""
@@ -273,7 +304,7 @@ class Resolver:
             """INSERT INTO institution(canonical_name, norm_name, kind, state, city, aishe_code)
                VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
             (name, nn, kind, st, city, aishe_code)).fetchone()[0]
-        self.by_state[st].append((iid, nn, None))
+        self._add(st, (iid, nn, None))
         self.city[iid] = city or None
         for s2, v2 in keys.items():
             self._link(iid, s2, v2, "seed", None)
@@ -314,4 +345,4 @@ class Resolver:
                            (iid, name, nn, source_id)).fetchone()
         if r:
             st = self.c.execute("SELECT state FROM institution WHERE id=%s", (iid,)).fetchone()[0]
-            self.by_state[st].append((iid, nn, None))
+            self._add(st, (iid, nn, None))

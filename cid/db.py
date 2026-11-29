@@ -19,6 +19,8 @@ SOURCES = {
     "nirf": ("NIRF India Rankings (MoE)", 2, "Public government data", "https://www.nirfindia.org/"),
     "nirf_data": ("NIRF institute data submissions (self-reported)", 2, "Public government data", "https://www.nirfindia.org/"),
     "nmc_seat_matrix": ("NMC UG (MBBS) seat matrix", 2, "Public government data", "https://www.nmc.org.in/"),
+    "nba": ("NBA accredited programmes", 2, "Public government data", "https://www.nbaind.org/"),
+    "josaa": ("JoSAA opening/closing ranks (IITs, NITs, IIITs, GFTIs)", 3, "Public government data", "https://josaa.nic.in/"),
     "mhtcet": ("State CET Cell Maharashtra: engineering CAP cutoffs", 3, "Public government data", "https://cetcell.mahacet.org/"),
 }
 
@@ -70,9 +72,10 @@ def init_schema():
             ("phd.", ["nirf_data"], 400),
             ("finance.", ["nirf_data"], 400),
             ("pmvl.", ["pmvl"], 400),
-            ("identity.", ["aishe_dir", "pmvl", "nmc_seat_matrix", "mhtcet", "nirf"], 730),
+            ("identity.", ["aishe_dir", "pmvl", "nmc_seat_matrix", "mhtcet", "josaa", "nirf"], 730),
             ("location.", ["aishe_dir", "pmvl", "nmc_seat_matrix", "mhtcet", "nirf"], 730),
-            ("cutoff.", ["mhtcet"], 400),
+            ("cutoff.", ["josaa", "mhtcet"], 400),
+            ("accreditation.", ["nba"], 1100),
             ("facility.", ["nirf_data"], 730),
         ]
         for p, order, age in policies:

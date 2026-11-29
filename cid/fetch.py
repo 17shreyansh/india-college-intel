@@ -164,6 +164,26 @@ class Fetcher:
                       (url, status, outcome, error, doc_id))
 
 
+def store_response(url_key: str, body: bytes, source_code: str, mime: str = "text/html", status: int = 200) -> int:
+    """Register a response obtained outside Fetcher.get (e.g. an ASP.NET form POST) in the raw store.
+    url_key should encode the request (e.g. '...aspx?year=2025&round=6') so the evidence is reproducible."""
+    sha = hashlib.sha256(body).hexdigest()
+    key = f"{sha[:2]}/{sha}"
+    path = RAW / key
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+    with db.tx() as c:
+        sid = db.source(c, source_code)[0]
+        row = c.execute(
+            """INSERT INTO document(source_id,url,final_url,content_sha256,text_sha256,mime,http_status,bytes,storage_key)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+               ON CONFLICT (url, content_sha256) DO UPDATE SET fetched_at=now() RETURNING id""",
+            (sid, url_key, url_key, sha, text_hash(body, mime), mime, status, len(body), key)).fetchone()
+        c.execute("INSERT INTO fetch_log(url,status,outcome,document_id) VALUES (%s,%s,'new',%s)", (url_key, status, row[0]))
+    return row[0]
+
+
 _TAGS = re.compile(rb"<(script|style)[^>]*>.*?</\1>|<[^>]+>", re.S | re.I)
 
 
