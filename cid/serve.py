@@ -118,7 +118,9 @@ def build() -> dict:
                       ("identity.type", "type"), ("identity.affiliating_university", "affiliating_university"),
                       ("identity.established_year", "established_year"), ("contact.website", "website"),
                       ("pmvl.qhei_category", "pmvl_qhei_category"), ("identity.nmc_code", "nmc_code"),
-                      ("identity.mhtcet_code", "mhtcet_code"), ("identity.josaa_code", "josaa_code")]:
+                      ("identity.mhtcet_code", "mhtcet_code"), ("identity.josaa_code", "josaa_code"),
+                      ("identity.aicte_id", "aicte_id"), ("identity.aicte_type", "aicte_type"),
+                      ("contact.address", "address")]:
         p = pick(attr)
         prof[col] = p["value"].reindex(prof.index).combine_first(prof[col]) if col in prof else p["value"]
     prof["name"] = prof["name"].fillna(prof["canonical_name"])
@@ -190,6 +192,14 @@ def build() -> dict:
     valid = nba[nba["value_json"].map(lambda v: isinstance(v, dict) and not v.get("expired"))]
     prof["nba_accredited_programmes"] = valid.groupby("entity_id").size()
     prof["nba_programmes_ever"] = nba.groupby("entity_id").size()
+    na = rc[rc.attribute == "accreditation.naac"].drop_duplicates("entity_id").set_index("entity_id")
+    prof["naac_grade"] = na["value_json"].map(lambda v: v.get("grade") if isinstance(v, dict) else None)
+    prof["naac_cgpa"] = na["value_json"].map(lambda v: v.get("cgpa") if isinstance(v, dict) else None)
+    prof["naac_declared"] = na["value_json"].map(lambda v: v.get("declared") if isinstance(v, dict) else None)
+    ai = rc[(rc.attribute == "intake.approved") & (rc.source_code == "aicte_mirror")].copy()
+    ai["value"] = pd.to_numeric(ai["value"], errors="coerce")
+    prof["aicte_programmes"] = ai.groupby("entity_id").size()
+    prof["aicte_total_intake"] = ai.groupby("entity_id")["value"].sum()
     au = rc[rc.attribute == "identity.ugc_autonomous"].drop_duplicates("entity_id").set_index("entity_id")
     prof["ugc_autonomous"] = au["value_json"].map(lambda v: (not v.get("expired")) if isinstance(v, dict) else None)
     prof["ugc_autonomous_valid_to"] = au["value_json"].map(lambda v: v.get("valid_to_year") if isinstance(v, dict) else None)
@@ -203,7 +213,7 @@ def build() -> dict:
     prof["any_stale"] = rc.groupby("entity_id").is_stale.any()
 
     cols = ["name", "aishe_code", "kind", "type", "management", "state", "district", "city", "established_year",
-            "affiliating_university", "website", "nmc_code", "mhtcet_code", "josaa_code", "nirf_ids", "pmvl_qhei_category",
+            "affiliating_university", "address", "website", "aicte_id", "aicte_type", "nmc_code", "mhtcet_code", "josaa_code", "nirf_ids", "pmvl_qhei_category",
             "nirf_overall_rank", "nirf_overall_year", "nirf_university_rank", "nirf_university_year",
             "nirf_college_rank", "nirf_college_year", "nirf_engineering_rank", "nirf_engineering_year",
             "nirf_management_rank", "nirf_management_year", "nirf_medical_rank", "nirf_medical_year",
@@ -214,7 +224,9 @@ def build() -> dict:
             "median_salary_inr", "median_salary_level", "median_salary_grad_year", "graduating", "placed",
             "placement_rate", "students_total", "faculty_count", "phd_enrolled",
             "fe_courses_mh", "fe_sanctioned_intake_mh", "n_cutoffs", "josaa_cutoffs",
+            "naac_grade", "naac_cgpa", "naac_declared",
             "nba_accredited_programmes", "nba_programmes_ever", "ugc_autonomous", "ugc_autonomous_valid_to",
+            "aicte_programmes", "aicte_total_intake",
             "sources", "n_resolved_facts", "last_verified_at", "any_stale"]
     prof = prof.reindex(columns=cols)
     prof.index.name = "institution_id"
@@ -279,7 +291,15 @@ def build() -> dict:
                        (r.value_json->>'valid_to_year')::int AS valid_to_year, (r.value_json->>'expired')::bool AS expired,
                        r.value_json->>'period' AS period_text, r.locator->>'url' AS source_url
                 FROM resolved_claim r JOIN institution i ON i.id=r.entity_id
-                WHERE r.attribute='accreditation.nba' ORDER BY 2,4,5""",
+                WHERE r.attribute='accreditation.nba'
+                UNION ALL
+                SELECT r.entity_id, i.canonical_name, i.state, 'NAAC (institution)', NULL, NULL,
+                       (r.value_json->>'grade') || ' / CGPA ' || coalesce(r.value_json->>'cgpa','?'),
+                       left(r.value_json->>'declared',4)::int, left(r.value_json->>'valid_to_estimate',4)::int,
+                       (r.value_json->>'expired_estimate')::bool, 'declared ' || (r.value_json->>'declared'),
+                       r.locator->>'url'
+                FROM resolved_claim r JOIN institution i ON i.id=r.entity_id
+                WHERE r.attribute='accreditation.naac' ORDER BY 2,4,5""",
             "identifiers": """SELECT x.institution_id, i.canonical_name, i.state, x.scheme, x.value, x.match_method, x.match_score
                 FROM institution_identifier x JOIN institution i ON i.id=x.institution_id ORDER BY 1,4""",
             "match_review_queue": """SELECT id, scheme, value, raw_name, raw_state, candidate_id, candidate_name, score, status
@@ -330,6 +350,9 @@ def report(c, prof: pd.DataFrame, sizes: dict) -> dict:
                   ("josaa_cutoffs", "JoSAA opening/closing ranks (2023-25)"),
                   ("nba_accredited_programmes", "NBA: currently accredited programme(s)"),
                   ("ugc_autonomous", "UGC autonomous college (2026 list)"),
+                  ("naac_grade", "NAAC grade (list as on 14.08.2025)"),
+                  ("aicte_id", "AICTE ID"), ("aicte_total_intake", "AICTE approved intake 2025-26"),
+                  ("address", "Address"),
                   ("fe_sanctioned_intake_mh", "Course-level intake (MHT-CET 2026)"),
                   ("established_year", "Establishment year")]
     lines = [f"# India College Data Intelligence: run report", "",

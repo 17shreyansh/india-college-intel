@@ -85,11 +85,25 @@ def main():
             w20 = sum(abs(a - b) <= 0.2 * max(a, b) for a, b in pairs)
             out.append(f"| NMC 2026-27 MBBS seats vs NIRF Medical UG sanctioned intake (latest) | {len(pairs)} | "
                        f"{ex / len(pairs):.0%} | {w20 / len(pairs):.0%} | seat increases since NIRF's data year explain most gaps |")
+        # 2c. AICTE approved UG intake (mirror) vs MHT-CET sanctioned FE intake (official), Maharashtra 2025/26
+        pairs = c.execute("""
+            WITH cet AS (SELECT entity_id, sum((value_json->>'v')::int) seats FROM resolved_claim
+                         WHERE source_code='mhtcet' AND attribute='intake.sanctioned' GROUP BY 1),
+                 ai AS (SELECT entity_id, sum((value_json->>'v')::int) seats FROM resolved_claim
+                        WHERE source_code='aicte_mirror' AND attribute='intake.approved'
+                          AND qualifiers->>'level'='UNDER GRADUATE' AND qualifiers->>'programme' ILIKE 'ENGINEERING%%'
+                        GROUP BY 1)
+            SELECT cet.seats, ai.seats FROM cet JOIN ai USING (entity_id)""").fetchall()
+        if pairs:
+            ex = sum(a == b for a, b in pairs)
+            w20 = sum(abs(a - b) <= 0.2 * max(a, b) for a, b in pairs)
+            out.append(f"| MHT-CET 2026-27 FE intake vs AICTE (mirror) 2025-26 UG engineering intake | {len(pairs)} | "
+                       f"{ex / len(pairs):.0%} | {w20 / len(pairs):.0%} | validates the AICTE mirror and the entity links |")
         # 3. unique-key integrity
         dup = c.execute("""SELECT count(*) FROM (SELECT institution_id, scheme FROM institution_identifier
-                           WHERE scheme IN ('aishe','nmc_college','nirf_inst','mhtcet_inst','josaa_inst') GROUP BY 1,2 HAVING count(*)>1) x""").fetchone()[0]
+                           WHERE scheme IN ('aishe','nmc_college','nirf_inst','mhtcet_inst','josaa_inst','aicte_id','naac_track') GROUP BY 1,2 HAVING count(*)>1) x""").fetchone()[0]
         out += ["", f"**Entity integrity:** institutions holding two different values of a unique key "
-                    f"(AISHE / NMC / NIRF institution / MHT-CET / JoSAA code): **{dup}** (must be 0).", ""]
+                    f"(AISHE / NMC / NIRF / MHT-CET / JoSAA / AICTE / NAAC): **{dup}** (must be 0).", ""]
     rep = db.ROOT / "REPORT.md"
     txt = rep.read_text()
     txt = txt.split("\n## Quality audit")[0].rstrip() + "\n" + "\n".join(out) + "\n"
