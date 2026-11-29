@@ -190,6 +190,9 @@ def build() -> dict:
     valid = nba[nba["value_json"].map(lambda v: isinstance(v, dict) and not v.get("expired"))]
     prof["nba_accredited_programmes"] = valid.groupby("entity_id").size()
     prof["nba_programmes_ever"] = nba.groupby("entity_id").size()
+    au = rc[rc.attribute == "identity.ugc_autonomous"].drop_duplicates("entity_id").set_index("entity_id")
+    prof["ugc_autonomous"] = au["value_json"].map(lambda v: (not v.get("expired")) if isinstance(v, dict) else None)
+    prof["ugc_autonomous_valid_to"] = au["value_json"].map(lambda v: v.get("valid_to_year") if isinstance(v, dict) else None)
     js = rc[(rc.attribute == "cutoff.closing_rank") & (rc.source_code == "josaa")]
     prof["josaa_cutoffs"] = js.groupby("entity_id").size()
 
@@ -211,7 +214,7 @@ def build() -> dict:
             "median_salary_inr", "median_salary_level", "median_salary_grad_year", "graduating", "placed",
             "placement_rate", "students_total", "faculty_count", "phd_enrolled",
             "fe_courses_mh", "fe_sanctioned_intake_mh", "n_cutoffs", "josaa_cutoffs",
-            "nba_accredited_programmes", "nba_programmes_ever",
+            "nba_accredited_programmes", "nba_programmes_ever", "ugc_autonomous", "ugc_autonomous_valid_to",
             "sources", "n_resolved_facts", "last_verified_at", "any_stale"]
     prof = prof.reindex(columns=cols)
     prof.index.name = "institution_id"
@@ -326,6 +329,7 @@ def report(c, prof: pd.DataFrame, sizes: dict) -> dict:
                   ("mhtcet_code", "Maharashtra CET institute code"), ("n_cutoffs", "Any admission cutoff (JoSAA / MHT-CET)"),
                   ("josaa_cutoffs", "JoSAA opening/closing ranks (2023-25)"),
                   ("nba_accredited_programmes", "NBA: currently accredited programme(s)"),
+                  ("ugc_autonomous", "UGC autonomous college (2026 list)"),
                   ("fe_sanctioned_intake_mh", "Course-level intake (MHT-CET 2026)"),
                   ("established_year", "Establishment year")]
     lines = [f"# India College Data Intelligence: run report", "",

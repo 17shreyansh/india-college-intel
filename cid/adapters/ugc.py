@@ -15,7 +15,9 @@ import pymupdf
 
 from .. import db
 from ..fetch import Fetcher
-from ..normalize import clean_ws, norm_state
+from ..normalize import STATES, clean_ws, norm_state, pincode_state
+
+STATES_UPPER = {k.upper(): v for k, v in STATES.items()}
 from ..resolve import Resolver
 
 log = logging.getLogger("ugc")
@@ -30,31 +32,62 @@ def _c(x):
 
 
 def parse_autonomous(body: bytes):
+    """Headings 'STATE: X' and 'AFFILIATING UNIVERSITY: Y' precede each college table (carried across pages)."""
     pdf = pymupdf.open(stream=body, filetype="pdf")
-    state = None
+    state = univ = None
     for pi, page in enumerate(pdf):
         heads = []
         for b in page.get_text("dict")["blocks"]:
             for line in b.get("lines", []):
                 txt = _c("".join(s["text"] for s in line["spans"]))
-                st = norm_state(txt)
-                if st and txt.upper() == txt:
-                    heads.append((line["bbox"][1], st))
+                if m := re.match(r"^STATE\s*:\s*(.+)$", txt, re.I):
+                    heads.append((line["bbox"][1], "state", norm_state(m.group(1)) or _c(m.group(1)).title()))
+                elif m := re.match(r"^AFFILIATING UNIVERSITY\s*:\s*(.+)$", txt, re.I):
+                    heads.append((line["bbox"][1], "univ", _c(m.group(1)).rstrip(".")))
+        heads.sort(key=lambda h: h[0])
         for tb in page.find_tables().tables:
-            hdr = [_c(x).upper() for x in tb.extract()[0]] if tb.extract() else []
+            data = tb.extract()
+            first_row = " ".join(_c(x).upper() for x in data[0]) if data else ""
+            # College tables: headed 'NAME OF THE COLLEGE', or a header-less continuation starting at a serial no.
+            # The front summary table ('NAME OF STATE' / 'UNIVERSITY NAME') is skipped.
+            if not data or "NAME OF STATE" in first_row or "UNIVERSITY NAME" in first_row or not (
+                    "NAME OF THE COLLEGE" in first_row or re.match(r"^\d+\.?$", _c(data[0][0]))):
+                continue
             for ri, row in enumerate(tb.rows):
-                cells = [_c(x) for x in tb.extract()[ri]]
                 y = row.bbox[1]
-                above = [s for hy, s in heads if hy <= y]
-                if above:
-                    state = above[-1]
-                if len(cells) < 4 or not re.match(r"^\d+\.?$", cells[0]) or "COLLEGE" not in " ".join(hdr):
-                    continue
+                for hy, kind, val in heads:
+                    if hy <= y:
+                        if kind == "state":
+                            state = val
+                        else:
+                            univ = val
+                            # The PDF omits some STATE headings (e.g. Odisha): a university heading that names
+                            # a state ('ODISHA UNIVERSITY OF HEALTH SCIENCES') switches to that state.
+                            named = _state_in(val)
+                            if named and named != state:
+                                state = named
+                cells = [_c(x) for x in data[ri]]
+                if len(cells) < 4 or not re.match(r"^\d+\.?$", cells[0]) or norm_state(cells[1]):
+                    continue        # summary-table continuation rows carry a state name, not a college
                 name, first, period = cells[1], cells[2], cells[3]
                 ys = [int(a) for a, _ in AY.findall(period)]
-                yield {"name": name, "state": state, "first": first, "valid_from": min(ys) if ys else None,
-                       "valid_to": (max(ys) + 1) if ys else None, "period": period, "page": pi + 1,
-                       "ev": " | ".join(cells)}
+                # Headings are sometimes missing from the PDF; a pincode in the name is the stronger signal.
+                pst = pincode_state(name)
+                if pst and pst != state:
+                    state_src = "pincode"
+                else:
+                    state_src = "heading"
+                yield {"name": name, "state": pst or state, "state_src": state_src, "university": univ, "first": first,
+                       "valid_from": min(ys) if ys else None, "valid_to": (max(ys) + 1) if ys else None,
+                       "period": period, "page": pi + 1, "ev": " | ".join(cells)}
+
+
+def _state_in(text: str) -> str | None:
+    t = " " + re.sub(r"[^A-Za-z ]", " ", text).upper() + " "
+    for k in sorted(STATES_UPPER, key=len, reverse=True):
+        if f" {k} " in t:
+            return STATES_UPPER[k]
+    return None
 
 
 def _city(name: str) -> str | None:
@@ -66,7 +99,12 @@ def _city(name: str) -> str | None:
 def run() -> dict:
     f = Fetcher(min_delay=2.0, timeout=180)
     doc = f.get(AUTONOMOUS, "ugc")
-    recs = list(parse_autonomous(doc.body))
+    recs, seen = [], {}
+    for r in parse_autonomous(doc.body):     # rows split across a page break repeat the serial: keep the fuller
+        sn = r["ev"].split(" | ")[0].rstrip(".")
+        if sn not in seen or len(r["name"]) > len(seen[sn]["name"]):
+            seen[sn] = r
+    recs = list(seen.values())
     tot = Counter(rows=len(recs), no_state=sum(1 for r in recs if not r["state"]))
     with db.tx() as c:
         R = Resolver(c)
@@ -82,6 +120,10 @@ def run() -> dict:
                                    "expired": bool(vt and vt <= CURRENT_AY_START)},
                          "raw_value": r["period"], "academic_year": None, "qualifiers": {"list_as_of": "2026-06-30"},
                          "document_id": doc.id, "locator": {"url": AUTONOMOUS, "page": r["page"]}, "evidence": r["ev"]})
+            if r["university"]:
+                rows.append({"entity_id": iid, "attribute": "identity.affiliating_university", "value": r["university"],
+                             "raw_value": r["university"], "qualifiers": {}, "document_id": doc.id,
+                             "locator": {"url": AUTONOMOUS, "page": r["page"]}, "evidence": r["ev"]})
             if r["state"]:
                 rows.append({"entity_id": iid, "attribute": "location.state", "value": r["state"], "raw_value": r["state"],
                              "qualifiers": {}, "document_id": doc.id, "locator": {"url": AUTONOMOUS, "page": r["page"]},
